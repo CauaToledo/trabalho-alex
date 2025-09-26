@@ -1,0 +1,201 @@
+
+
+import java.math.BigDecimal;
+
+public class Produto { private int id; private String nome; private
+BigDecimal preco; private int quantidade;
+
+    public Produto() {}
+
+    public Produto(int id, String nome, BigDecimal preco, int quantidade) {
+        this.id = id;
+        this.nome = nome;
+        this.preco = preco;
+        this.quantidade = quantidade;
+    }
+
+    public Produto(String nome, BigDecimal preco, int quantidade) {
+        this.nome = nome;
+        this.preco = preco;
+        this.quantidade = quantidade;
+    }
+
+    public int getId() { return id; }
+    public void setId(int id) { this.id = id; }
+
+    public String getNome() { return nome; }
+    public void setNome(String nome) { this.nome = nome; }
+
+    public BigDecimal getPreco() { return preco; }
+    public void setPreco(BigDecimal preco) { this.preco = preco; }
+
+    public int getQuantidade() { return quantidade; }
+    public void setQuantidade(int quantidade) { this.quantidade = quantidade; }
+
+}
+
+
+
+import java.sql.*; import java.math.BigDecimal; import
+java.util.ArrayList; import java.util.List;
+
+public class ProductDAO {
+
+    private String url = "jdbc:postgresql://localhost:5432/seubanco";
+    private String user = "postgres";
+    private String password = "senha";
+
+    public void inserir(Produto p) throws SQLException {
+        String sql = "INSERT INTO produto (nome, preco, quantidade) VALUES (?, ?, ?) RETURNING id_produto";
+        try (Connection conn = DriverManager.getConnection(url, user, password);
+             PreparedStatement st = conn.prepareStatement(sql)) {
+
+            st.setString(1, p.getNome());
+            st.setBigDecimal(2, p.getPreco());
+            st.setInt(3, p.getQuantidade());
+
+            try (ResultSet rs = st.executeQuery()) {
+                if (rs.next()) {
+                    p.setId(rs.getInt(1));
+                }
+            }
+        }
+    }
+
+    public Produto buscarPorId(int id) throws SQLException {
+        String sql = "SELECT id_produto, nome, preco, quantidade FROM produto WHERE id_produto = ?";
+        try (Connection conn = DriverManager.getConnection(url, user, password);
+             PreparedStatement st = conn.prepareStatement(sql)) {
+            st.setInt(1, id);
+            try (ResultSet rs = st.executeQuery()) {
+                if (rs.next()) {
+                    Produto p = new Produto();
+                    p.setId(rs.getInt("id_produto"));
+                    p.setNome(rs.getString("nome"));
+                    p.setPreco(rs.getBigDecimal("preco"));
+                    p.setQuantidade(rs.getInt("quantidade"));
+                    return p;
+                }
+            }
+        }
+        return null;
+    }
+
+    public void atualizarQuantidade(int id, int novaQuantidade) throws SQLException {
+        String sql = "UPDATE produto SET quantidade = ? WHERE id_produto = ?";
+        try (Connection conn = DriverManager.getConnection(url, user, password);
+             PreparedStatement st = conn.prepareStatement(sql)) {
+            st.setInt(1, novaQuantidade);
+            st.setInt(2, id);
+            st.executeUpdate();
+        }
+    }
+
+    public List<Produto> listarTodos() throws SQLException {
+        String sql = "SELECT id_produto, nome, preco, quantidade FROM produto";
+        List<Produto> lista = new ArrayList<>();
+
+        try (Connection conn = DriverManager.getConnection(url, user, password);
+             PreparedStatement st = conn.prepareStatement(sql);
+             ResultSet rs = st.executeQuery()) {
+
+            while (rs.next()) {
+                Produto p = new Produto();
+                p.setId(rs.getInt("id_produto"));
+                p.setNome(rs.getString("nome"));
+                p.setPreco(rs.getBigDecimal("preco"));
+                p.setQuantidade(rs.getInt("quantidade"));
+                lista.add(p);
+            }
+        }
+        return lista;
+    }
+
+}
+
+
+
+import java.math.BigDecimal; import java.sql.SQLException; import
+java.util.List; import java.util.Scanner;
+
+public class Main { private static ProductDAO dao = new ProductDAO();
+
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+
+        while (true) {
+            System.out.println("=== Controle de Estoque ===");
+            System.out.println("1 - Cadastrar produto");
+            System.out.println("2 - Incrementar quantidade");
+            System.out.println("3 - Decrementar quantidade");
+            System.out.println("4 - Listar produtos");
+            System.out.println("0 - Sair");
+            System.out.print("Escolha: ");
+            int opc = Integer.parseInt(sc.nextLine());
+
+            try {
+                if (opc == 0) break;
+
+                else if (opc == 1) {
+                    System.out.print("Nome: ");
+                    String nome = sc.nextLine();
+                    System.out.print("Preço: ");
+                    BigDecimal preco = new BigDecimal(sc.nextLine());
+                    System.out.print("Quantidade: ");
+                    int qtd = Integer.parseInt(sc.nextLine());
+
+                    Produto p = new Produto(nome, preco, qtd);
+                    dao.inserir(p);
+                    System.out.println("Produto cadastrado com id: " + p.getId());
+
+                } else if (opc == 2) {
+                    System.out.print("ID do produto: ");
+                    int id = Integer.parseInt(sc.nextLine());
+                    Produto p = dao.buscarPorId(id);
+                    if (p == null) {
+                        System.out.println("Produto não encontrado.");
+                        continue;
+                    }
+                    System.out.print("Incremento: ");
+                    int inc = Integer.parseInt(sc.nextLine());
+                    int nova = p.getQuantidade() + inc;
+                    dao.atualizarQuantidade(id, nova);
+                    System.out.println("Quantidade atualizada para " + nova);
+
+                } else if (opc == 3) {
+                    System.out.print("ID do produto: ");
+                    int id = Integer.parseInt(sc.nextLine());
+                    Produto p = dao.buscarPorId(id);
+                    if (p == null) {
+                        System.out.println("Produto não encontrado.");
+                        continue;
+                    }
+                    System.out.print("Decremento: ");
+                    int dec = Integer.parseInt(sc.nextLine());
+                    int nova = p.getQuantidade() - dec;
+                    if (nova < 0) {
+                        System.out.println("Quantidade insuficiente.");
+                        continue;
+                    }
+                    dao.atualizarQuantidade(id, nova);
+                    System.out.println("Quantidade atualizada para " + nova);
+
+                } else if (opc == 4) {
+                    List<Produto> lista = dao.listarTodos();
+                    for (Produto pr : lista) {
+                        System.out.println(pr.getId() + " - " + pr.getNome()
+                                + " - " + pr.getPreco()
+                                + " - " + pr.getQuantidade());
+                    }
+                }
+
+            } catch (SQLException ex) {
+                System.out.println("Erro de banco: " + ex.getMessage());
+            } catch (Exception ex) {
+                System.out.println("Erro: " + ex.getMessage());
+            }
+        }
+        sc.close();
+    }
+
+}
